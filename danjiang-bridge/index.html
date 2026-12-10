@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="淡江大橋影像" />
+    <meta name="theme-color" content="#0b1c26" />
+    <link rel="icon" href="data:," />
+    <title>淡江大橋即時影像公開版</title>
+    <script id="hatch-space-target">
+      (() => {
+        const params = new URLSearchParams(location.hash.slice(1));
+        const root = document.documentElement;
+        if (params.get("hatch_target") === "tv") root.dataset.hatchTarget = "tv";
+        const widget = params.get("hatch_view") === "widget";
+        root.dataset.hatchView = widget ? "widget" : "app";
+        if (widget) {
+          root.dataset.hatchWidget = params.get("hatch_widget") || "default";
+          root.dataset.hatchInstance = params.get("hatch_instance") || "";
+          const sizes = ["small", "medium", "large", "watch", "watch_round"];
+          root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
+          const style = document.createElement("style");
+          style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
+          document.head.prepend(style);
+        }
+      })();
+    </script>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #eef3f5;
+        --surface: #ffffff;
+        --surface-2: #e2ebee;
+        --ink: #12242e;
+        --ink-2: #4d6470;
+        --line: #c9d8de;
+        --accent: #0e7d86;
+        --accent-ink: #ffffff;
+        --gold: #b8892f;
+        --live: #d93a3a;
+        --ok: #1c7c4d;
+        --warn: #b45309;
+        --bad: #b91c1c;
+        --radius: 14px;
+        --shadow: 0 8px 24px rgb(10 40 55 / 0.12);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #08161d;
+          --surface: #0e2430;
+          --surface-2: #14303f;
+          --ink: #e8f1f4;
+          --ink-2: #9db8c2;
+          --line: #24434f;
+          --accent: #2ba8b3;
+          --gold: #d9a94e;
+          --live: #ff6b5e;
+          --ok: #4ade80;
+          --warn: #fbbf24;
+          --bad: #f87171;
+          --shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "PingFang TC", "PingFang SC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        -webkit-font-smoothing: antialiased;
+      }
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      button { font: inherit; cursor: pointer; }
+      img { display: block; }
+
+      .app { max-width: 1080px; margin: 0 auto; padding: 18px 16px 40px; }
+      html[data-hatch-view="widget"] .app { display: none; }
+      .widget { display: none; }
+      html[data-hatch-view="widget"] .widget { display: flex; }
+
+      /* ---------- header ---------- */
+      .page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 4px; }
+      .page-head h1 { font-size: 26px; line-height: 1.25; margin: 0; font-weight: 700; letter-spacing: 0.02em; }
+      .live-badge { display: inline-flex; align-items: center; gap: 6px; color: var(--live); font-weight: 700; font-size: 14px; }
+      .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--live); animation: pulse 1.6s ease-in-out infinite; }
+      @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+      @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+      .clock { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 15px; }
+      .sub { color: var(--ink-2); font-size: 14px; line-height: 1.6; margin: 0 0 16px; }
+
+      /* ---------- main viewer ---------- */
+      .viewer { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+      .viewer-frame { position: relative; background: #000; aspect-ratio: 16 / 9; }
+      .viewer-frame img { width: 100%; height: 100%; object-fit: cover; }
+      .viewer-offline {
+        position: absolute; inset: 0; display: none; place-items: center; text-align: center;
+        color: #dbe9ee; background: #0a1a22; padding: 20px; font-size: 15px; line-height: 1.7;
+      }
+      .viewer-offline.show { display: grid; }
+      .viewer-tag {
+        position: absolute; left: 12px; bottom: 12px; display: flex; gap: 8px; align-items: center;
+        background: rgb(0 0 0 / 0.55); color: #fff; border-radius: 999px; padding: 5px 12px; font-size: 13px;
+      }
+      .viewer-tag .dot { width: 8px; height: 8px; border-radius: 50%; background: #ff5147; }
+      .viewer-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 12px 16px 4px; }
+      .viewer-name { font-size: 19px; font-weight: 700; }
+      .viewer-src { color: var(--ink-2); font-size: 13px; }
+      .viewer-updated { margin-left: auto; color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+      .viewer-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px 16px; align-items: center; }
+      .btn {
+        border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+        border-radius: 999px; padding: 6px 16px; font-size: 14px; min-height: 2.25rem;
+      }
+      .btn:hover { border-color: var(--accent); }
+      .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+      .chip {
+        border: 1.5px solid var(--line); background: var(--surface); color: var(--ink);
+        border-radius: 999px; padding: 7px 16px; font-size: 14.5px; min-height: 2.5rem;
+      }
+      .chip[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #fff; font-weight: 700; }
+      .hint { color: var(--ink-2); font-size: 13px; margin: 6px 2px 0; }
+
+      /* ---------- weather ---------- */
+      .weather {
+        margin-top: 18px; background: var(--surface); border: 1px solid var(--line);
+        border-radius: var(--radius); padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center;
+      }
+      .weather .temp { font-size: 30px; font-weight: 600; line-height: 1; }
+      .weather .cond { font-size: 15px; }
+      .weather dl { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; }
+      .weather dt { color: var(--ink-2); font-size: 12.5px; }
+      .weather dd { margin: 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .weather .sunset-note { color: var(--gold); font-weight: 700; font-size: 14px; }
+      .weather .witem { display: flex; flex-direction: column; gap: 2px; }
+
+      /* ---------- CCTV wall ---------- */
+      .wall-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 26px 0 4px; }
+      .wall-head h2 { font-size: 20px; margin: 0; }
+      .wall-head label { font-size: 14px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 8px; }
+      .wall-head select {
+        font: inherit; font-size: 14px; color: var(--ink); background: var(--surface);
+        border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; min-height: 2.25rem;
+      }
+      .group-title { font-size: 16px; font-weight: 700; margin: 20px 0 10px; display: flex; align-items: center; gap: 8px; }
+      .group-title::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+      @media (max-width: 560px) { .grid { grid-template-columns: 1fr 1fr; gap: 10px; } }
+      .cam {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+        display: flex; flex-direction: column; text-align: left; padding: 0; width: 100%;
+      }
+      .cam .frame { position: relative; aspect-ratio: 16 / 9; background: #0a1a22; }
+      .cam .frame img { width: 100%; height: 100%; object-fit: cover; }
+      .cam .off {
+        position: absolute; inset: 0; display: none; place-items: center; color: #9db8c2; font-size: 13px; padding: 8px; text-align: center;
+      }
+      .cam .off.show { display: grid; }
+      .cam .body { padding: 9px 11px 11px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+      .cam .name { font-size: 14.5px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+      .cam .src { font-size: 12px; color: var(--ink-2); }
+      .cam .promote { margin-top: auto; padding-top: 6px; font-size: 13px; color: var(--accent); font-weight: 700; }
+      .cam.active { outline: 2.5px solid var(--gold); outline-offset: 0; }
+
+      /* ---------- sections ---------- */
+      section.block { margin-top: 30px; }
+      section.block h2 { font-size: 20px; margin: 0 0 10px; }
+      .steps { margin: 0; padding-left: 1.4em; line-height: 1.9; font-size: 15px; }
+      .steps b { color: var(--accent); }
+      .links { display: flex; flex-wrap: wrap; gap: 10px; }
+      .links a {
+        display: inline-flex; align-items: center; min-height: 2.75rem; padding: 8px 18px;
+        border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+        color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 600;
+      }
+      .links a:hover { border-color: var(--accent); color: var(--accent); }
+      footer { margin-top: 34px; color: var(--ink-2); font-size: 13px; line-height: 1.8; border-top: 1px solid var(--line); padding-top: 14px; }
+
+      /* ---------- lightbox ---------- */
+      .lightbox {
+        position: fixed; inset: 0; z-index: 50; display: none; background: rgb(3 12 17 / 0.92);
+        padding: 18px; flex-direction: column; gap: 12px;
+      }
+      .lightbox.open { display: flex; }
+      .lightbox .lb-head { display: flex; align-items: center; gap: 12px; color: #fff; }
+      .lightbox .lb-name { font-size: 17px; font-weight: 700; flex: 1; }
+      .lightbox .lb-close {
+        background: rgb(255 255 255 / 0.14); color: #fff; border: 0; border-radius: 999px;
+        width: 44px; height: 44px; font-size: 20px; line-height: 1;
+      }
+      .lightbox img { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; border-radius: 10px; }
+      .lightbox .lb-updated { color: #b9cfd8; font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
+
+      /* ---------- widget ---------- */
+      .widget {
+        width: 100%; height: 100dvh; flex-direction: column; overflow: hidden;
+        font-family: inherit; color: var(--ink);
+      }
+      .widget .w-photo { position: relative; flex: 1; min-height: 0; border-radius: 20px; overflow: hidden; margin: 12px; background: #0a1a22; }
+      .widget .w-photo img { width: 100%; height: 100%; object-fit: cover; }
+      .widget .w-scrim {
+        position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 12px;
+        background: linear-gradient(to top, rgb(0 0 0 / 0.68), transparent); color: #fff;
+      }
+      .widget .w-name { font-size: 16px; font-weight: 700; line-height: 1.3; }
+      .widget .w-sub { font-size: 12.5px; opacity: 0.92; margin-top: 2px; font-variant-numeric: tabular-nums; }
+      .widget .w-live { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+      .widget .w-live i { width: 7px; height: 7px; border-radius: 50%; background: #ff5147; display: inline-block; }
+      /* medium: photo left, text right */
+      html[data-hatch-size="medium"] .widget { flex-direction: row; align-items: stretch; }
+      html[data-hatch-size="medium"] .widget .w-photo { margin: 12px 0 12px 12px; flex: 1.25; }
+      html[data-hatch-size="medium"] .widget .w-side {
+        display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 12px 16px 12px 14px; flex: 1;
+      }
+      .widget .w-side { display: none; }
+      html[data-hatch-size="medium"] .widget .w-side { display: flex; }
+      html[data-hatch-size="medium"] .widget .w-scrim { display: none; }
+      .w-side .w-temp { font-size: 30px; font-weight: 500; line-height: 1.1; }
+      .w-side .w-cond { font-size: 13px; color: var(--ink-2); }
+      .w-side .w-name2 { font-size: 15px; font-weight: 700; margin-top: 6px; }
+      .w-side .w-time { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+      /* large: extra rows under photo */
+      .widget .w-rows { display: none; }
+      html[data-hatch-size="large"] .widget .w-rows {
+        display: flex; flex-direction: column; gap: 2px; padding: 0 24px 14px;
+      }
+      .w-rows .row { display: flex; justify-content: space-between; font-size: 14px; padding: 5px 0; border-top: 1px solid var(--line); }
+      .w-rows .row span:first-child { color: var(--ink-2); }
+      .w-rows .row span:last-child { font-weight: 600; font-variant-numeric: tabular-nums; }
+      html[data-hatch-size="large"] .widget .w-photo { flex: none; height: 46%; }
+      /* watch */
+      html[data-hatch-size="watch"] .widget, html[data-hatch-size="watch_round"] .widget {
+        background: #000; color: #fff; align-items: center; justify-content: center; text-align: center; padding: 10px;
+      }
+      html[data-hatch-size="watch"] .widget .w-photo, html[data-hatch-size="watch_round"] .widget .w-photo {
+        margin: 0 0 6px; flex: none; width: 78%; height: 44%; border-radius: 12px;
+      }
+      html[data-hatch-size="watch"] .w-scrim, html[data-hatch-size="watch_round"] .w-scrim { display: none; }
+      .widget .w-watch { display: none; }
+      html[data-hatch-size="watch"] .widget .w-watch, html[data-hatch-size="watch_round"] .widget .w-watch { display: block; }
+      .w-watch .t { font-size: 22px; font-weight: 600; }
+      .w-watch .n { font-size: 12px; color: #c8d8de; margin-top: 2px; }
+    </style>
+  </head>
+  <body>
+    <!-- ================= APP ================= -->
+    <main class="app">
+      <div class="page-head">
+        <h1>淡江大橋即時影像</h1>
+        <span class="live-badge"><span class="live-dot"></span>LIVE</span>
+        <span class="clock" id="clock">--:--:--</span>
+      </div>
+      <p class="sub">交通部公路局 CCTV 即時快照，直接在本頁觀看，每 5 秒自動更新最新畫面。點下方任一鏡頭即可切換主畫面。</p>
+
+      <!-- Main viewer -->
+      <div class="viewer">
+        <div class="viewer-frame">
+          <img id="mainImg" alt="淡江大橋即時影像主畫面" />
+          <div class="viewer-offline" id="mainOff">此鏡頭暫時無法取得影像<br />來源端可能中斷，請稍後再試或切換其他視角</div>
+          <div class="viewer-tag"><span class="dot"></span><span id="mainTag">即時影像</span></div>
+        </div>
+        <div class="viewer-meta">
+          <span class="viewer-name" id="mainName">—</span>
+          <span class="viewer-src" id="mainSrc">—</span>
+          <span class="viewer-updated" id="mainUpdated">更新中…</span>
+        </div>
+        <div class="viewer-actions">
+          <button class="btn primary" id="btnRefresh" type="button">立即更新</button>
+          <button class="btn" id="btnPause" type="button">暫停自動更新</button>
+          <button class="btn" id="btnZoom" type="button">放大檢視</button>
+        </div>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="精選視角"></div>
+      <p class="hint">精選視角：橋面主線、P92／P86 橋墩與河岸景觀。</p>
+
+      <!-- Weather -->
+      <div class="weather" id="weather" aria-live="polite">
+        <div>
+          <div class="temp" id="wTemp">--°</div>
+          <div class="cond" id="wCond">天氣載入中…</div>
+        </div>
+        <dl>
+          <div class="witem"><dt>體感溫度</dt><dd id="wFeel">—</dd></div>
+          <div class="witem"><dt>濕度</dt><dd id="wHum">—</dd></div>
+          <div class="witem"><dt>風速</dt><dd id="wWind">—</dd></div>
+          <div class="witem"><dt>日出</dt><dd id="wSunrise">—</dd></div>
+          <div class="witem"><dt>日落</dt><dd id="wSunset">—</dd></div>
+        </dl>
+        <div class="sunset-note" id="wSunsetNote"></div>
+      </div>
+
+      <!-- CCTV wall -->
+      <div class="wall-head">
+        <h2>全部鏡頭（17 支）</h2>
+        <label>自動更新
+          <select id="wallInterval">
+            <option value="15">15 秒</option>
+            <option value="30" selected>30 秒</option>
+            <option value="60">60 秒</option>
+            <option value="0">關閉</option>
+          </select>
+        </label>
+        <button class="btn" id="btnWallRefresh" type="button">全部立即更新</button>
+      </div>
+      <div id="wall"></div>
+
+      <!-- Install -->
+      <section class="block">
+        <h2>加到 iPhone 主畫面</h2>
+        <ol class="steps">
+          <li>用 iPhone 的 <b>Safari</b> 開啟本頁公開網址。</li>
+          <li>點底部的<b>分享</b>按鈕，選「<b>加入主畫面</b>」，再點「新增」。</li>
+          <li>之後點主畫面上的「淡江大橋影像」圖示，就能全螢幕直接看影像。</li>
+          <li>想要主畫面<b>小工具</b>：長按主畫面空白處 →「編輯」→「加入小工具」→ 搜尋 <b>Muse</b> → 選 Space → 長按小工具「編輯小工具」，選「淡江大橋即時影像公開版」，小工具會顯示橋面最新快照與氣溫。</li>
+        </ol>
+      </section>
+
+      <!-- Official links -->
+      <section class="block">
+        <h2>官方資訊</h2>
+        <div class="links">
+          <a href="https://168.thb.gov.tw" target="_blank" rel="noopener">公路局即時路況 168</a>
+          <a href="https://djbridge.thb.gov.tw" target="_blank" rel="noopener">淡江大橋官網</a>
+        </div>
+      </section>
+
+      <footer>
+        影像來源：交通部公路局 CCTV、工信工程淡江施工處公開鏡頭；天氣資料：Open-Meteo（淡江大橋座標 25.175, 121.417）。<br />
+        本頁影像為公開即時快照，實際路況請以現場與公路局公告為準。
+      </footer>
+    </main>
+
+    <!-- Lightbox -->
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="鏡頭放大檢視">
+      <div class="lb-head">
+        <span class="lb-name" id="lbName">—</span>
+        <button class="lb-close" id="lbClose" type="button" aria-label="關閉">✕</button>
+      </div>
+      <img id="lbImg" alt="鏡頭放大影像" />
+      <div class="lb-updated" id="lbUpdated"></div>
+    </div>
+
+    <!-- ================= WIDGET ================= -->
+    <section class="widget" aria-label="淡江大橋即時影像小工具">
+      <div class="w-photo">
+        <img id="wImg" alt="淡江大橋橋面即時影像" />
+        <div class="w-scrim">
+          <span class="w-live"><i></i>LIVE</span>
+          <div class="w-name">淡江大橋 · 橋面主線</div>
+          <div class="w-sub" id="wSub">更新中…</div>
+        </div>
+      </div>
+      <div class="w-side">
+        <span class="w-live"><i></i>LIVE</span>
+        <div class="w-temp" id="wTempW">--°</div>
+        <div class="w-cond" id="wCondW">淡江大橋</div>
+        <div class="w-name2">橋面主線 0K+482</div>
+        <div class="w-time" id="wTimeW">更新中…</div>
+      </div>
+      <div class="w-rows">
+        <div class="row"><span>目前視角</span><span>台61線 0K+482（北上）</span></div>
+        <div class="row"><span>氣溫</span><span id="wTempL">—</span></div>
+        <div class="row"><span>風速</span><span id="wWindL">—</span></div>
+        <div class="row"><span>影像更新</span><span id="wTimeL">—</span></div>
+      </div>
+      <div class="w-watch">
+        <div class="t" id="wTempWatch">--°</div>
+        <div class="n">淡江大橋 · 橋面即時影像</div>
+        <div class="n" id="wTimeWatch">更新中…</div>
+      </div>
+    </section>
+
+    <script>
+      "use strict";
+      var THB = "交通部公路局";
+      var KSEC = "工信工程淡江施工處";
+      var CAMS = [
+        { id: "t61-0482n", name: "台61線 0K+482（北上）", short: "橋面主線", group: "橋面主線", url: "https://cctv-ss08.thb.gov.tw/T61-0K+482(N)/snapshot", source: THB },
+        { id: "t61-0410s", name: "台61線 0K+410（南下）", short: "橋面南下", group: "橋面主線", url: "https://cctv-ss08.thb.gov.tw/T61-0K+410(S)/snapshot", source: THB },
+        { id: "t61-0020s", name: "台61線 0K+020（南下）", short: "0K+020", group: "橋面主線", url: "https://cctv-ss08.thb.gov.tw/T61-0K+020(S)/snapshot", source: THB },
+        { id: "t61-0015n", name: "台61線 0K+015（北上）", short: "0K+015", group: "橋面主線", url: "https://cctv-ss08.thb.gov.tw/T61-0K+015(N)/snapshot", source: THB },
+        { id: "t61-0250", name: "台61線濱海下 0K+250", short: "濱海下", group: "淡水端", url: "https://cctv-ss08.thb.gov.tw/T61-0K+250/snapshot", source: THB },
+        { id: "t61-0045r", name: "台61線濱海上 0K+045", short: "濱海上", group: "淡水端", url: "https://cctv-ss08.thb.gov.tw/T61-0K+045(R)/snapshot", source: THB },
+        { id: "t2b-17650", name: "台2乙線 17K+650", short: "台2乙線", group: "淡水端", url: "https://cctv-ss01.thb.gov.tw/T2B-17K+650/snapshot", source: THB },
+        { id: "shalun-gate", name: "淡水沙崙路管制出入口", short: "沙崙路口", group: "淡水端", url: "https://assets.tw.live/images/misc/ksecodb01.jpg", source: KSEC },
+        { id: "t61-1985s", name: "八里南向下匝道（南向）", short: "八里匝道南向", group: "八里端", url: "https://cctv-ss08.thb.gov.tw/T61-1K+985(S)/snapshot", source: THB },
+        { id: "t61-1985n", name: "八里南向下匝道（北向）", short: "八里匝道北向", group: "八里端", url: "https://cctv-ss08.thb.gov.tw/T61-1K+985(N)/snapshot", source: THB },
+        { id: "t61-2500", name: "西濱南下 2K+937 · P92 橋墩", short: "P92 橋墩", group: "八里端", url: "https://cctv-ss07.thb.gov.tw/T61-2K+500/snapshot", source: THB },
+        { id: "t61-2939", name: "西濱北上 2K+725 · P86 橋墩", short: "P86 橋墩", group: "八里端", url: "https://cctv-ss07.thb.gov.tw/T61-2K+939/snapshot", source: THB },
+        { id: "t61-3370", name: "台61線 3K+370", short: "3K+370", group: "八里端", url: "https://cctv-ss08.thb.gov.tw/T61-3K+370/snapshot", source: THB },
+        { id: "waziwei-end", name: "八里挖子尾街末端", short: "挖子尾", group: "八里端", url: "https://assets.tw.live/images/misc/ksecodb05.jpg", source: KSEC },
+        { id: "riverbank-1", name: "淡水河堤岸旁（一）", short: "河岸視角", group: "河岸周邊", url: "https://assets.tw.live/images/misc/ksecodb02.jpg", source: KSEC },
+        { id: "riverbank-2", name: "淡水河堤岸旁（二）", short: "河岸（二）", group: "河岸周邊", url: "https://assets.tw.live/images/misc/ksecodb03.jpg", source: KSEC },
+        { id: "bali-beach", name: "八里海灘入口", short: "八里海灘", group: "河岸周邊", url: "https://assets.tw.live/images/misc/ksecodb04.jpg", source: KSEC }
+      ];
+      var FEATURED = ["t61-0482n", "t61-0410s", "t61-2500", "t61-2939", "riverbank-1", "bali-beach"];
+      var GROUPS = ["橋面主線", "淡水端", "八里端", "河岸周邊"];
+      var byId = {};
+      CAMS.forEach(function (c) { byId[c.id] = c; });
+      function bust(url) { return url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now(); }
+      function fmtTime(d) {
+        return new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(d);
+      }
+      function fmtHM(iso) {
+        return new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
+      }
+
+      var isWidget = document.documentElement.dataset.hatchView === "widget";
+
+      /* ---------- clock ---------- */
+      var clockEl = document.getElementById("clock");
+      function tickClock() {
+        if (clockEl) clockEl.textContent = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date());
+      }
+      tickClock(); setInterval(tickClock, 1000);
+
+      /* ---------- weather (shared) ---------- */
+      var WMO = { 0: "晴朗", 1: "大致晴朗", 2: "局部多雲", 3: "陰天", 45: "有霧", 48: "霧凇", 51: "毛毛雨", 53: "毛毛雨", 55: "毛毛雨", 56: "凍雨", 57: "凍雨", 61: "小雨", 63: "中雨", 65: "大雨", 66: "凍雨", 67: "凍雨", 71: "小雪", 73: "中雪", 75: "大雪", 77: "雪粒", 80: "陣雨", 81: "陣雨", 82: "暴雨陣雨", 85: "陣雪", 86: "陣雪", 95: "雷雨", 96: "雷雨伴冰雹", 99: "雷雨伴冰雹" };
+      var DIRS = ["北", "東北", "東", "東南", "南", "西南", "西", "西北"];
+      var weatherData = null;
+      function loadWeather() {
+        var url = "https://api.open-meteo.com/v1/forecast?latitude=25.175&longitude=121.417&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m&daily=sunrise,sunset&timezone=Asia%2FTaipei&forecast_days=1";
+        fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+          weatherData = j;
+          renderWeather();
+        }).catch(function () {
+          var c = document.getElementById("wCond");
+          if (c && !isWidget) c.textContent = "天氣資料暫時無法取得，影像不受影響";
+        });
+      }
+      function renderWeather() {
+        if (!weatherData || !weatherData.current) return;
+        var cur = weatherData.current;
+        var cond = WMO[cur.weather_code] || "—";
+        var temp = Math.round(cur.temperature_2m) + "°C";
+        var windDir = DIRS[Math.round(cur.wind_direction_10m / 45) % 8];
+        var wind = windDir + "風 " + Math.round(cur.wind_speed_10m) + " km/h";
+        if (!isWidget) {
+          document.getElementById("wTemp").textContent = temp;
+          document.getElementById("wCond").textContent = cond;
+          document.getElementById("wFeel").textContent = Math.round(cur.apparent_temperature) + "°C";
+          document.getElementById("wHum").textContent = cur.relative_humidity_2m + "%";
+          document.getElementById("wWind").textContent = wind;
+          if (weatherData.daily) {
+            var sr = weatherData.daily.sunrise[0], ss = weatherData.daily.sunset[0];
+            document.getElementById("wSunrise").textContent = fmtHM(sr);
+            document.getElementById("wSunset").textContent = fmtHM(ss);
+            var now = new Date(), sunset = new Date(ss);
+            var note = document.getElementById("wSunsetNote");
+            if (now < sunset) {
+              var mins = Math.round((sunset - now) / 60000);
+              var h = Math.floor(mins / 60), m = mins % 60;
+              note.textContent = "距離日落還有 " + (h > 0 ? h + " 小時 " : "") + m + " 分鐘，河岸視角正適合看夕陽";
+            } else {
+              note.textContent = "今日日落已過，明天 " + fmtHM(sr) + " 日出後可再看晨光";
+            }
+          }
+        }
+        var tw = document.getElementById("wTempW"); if (tw) tw.textContent = temp;
+        var cw = document.getElementById("wCondW"); if (cw) cw.textContent = cond + " · " + wind;
+        var tl = document.getElementById("wTempL"); if (tl) tl.textContent = temp + "（" + cond + "）";
+        var wl = document.getElementById("wWindL"); if (wl) wl.textContent = wind;
+        var twa = document.getElementById("wTempWatch"); if (twa) twa.textContent = temp;
+      }
+      loadWeather();
+      setInterval(loadWeather, 10 * 60 * 1000);
+
+      if (isWidget) {
+        /* ---------- widget viewer ---------- */
+        var wCam = byId["t61-0482n"];
+        var wImg = document.getElementById("wImg");
+        function wRefresh() {
+          var probe = new Image();
+          probe.onload = function () {
+            wImg.src = probe.src;
+            var t = "更新 " + fmtTime(new Date());
+            var sub = document.getElementById("wSub"); if (sub) sub.textContent = t + (weatherData ? " · " + Math.round(weatherData.current.temperature_2m) + "°C" : "");
+            var tw2 = document.getElementById("wTimeW"); if (tw2) tw2.textContent = t;
+            var tl2 = document.getElementById("wTimeL"); if (tl2) tl2.textContent = fmtTime(new Date());
+            var twa2 = document.getElementById("wTimeWatch"); if (twa2) twa2.textContent = t;
+          };
+          probe.src = bust(wCam.url);
+        }
+        wRefresh();
+        setInterval(wRefresh, 30000);
+      } else {
+        /* ---------- main viewer ---------- */
+        var currentId = "t61-0482n";
+        var paused = false;
+        var mainImg = document.getElementById("mainImg");
+        var mainOff = document.getElementById("mainOff");
+        var mainTimer = null;
+
+        var chipsEl = document.getElementById("chips");
+        FEATURED.forEach(function (id) {
+          var c = byId[id];
+          var b = document.createElement("button");
+          b.type = "button"; b.className = "chip"; b.textContent = c.short;
+          b.setAttribute("aria-pressed", id === currentId ? "true" : "false");
+          b.dataset.camId = id;
+          b.addEventListener("click", function () { setMain(id, true); });
+          chipsEl.appendChild(b);
+        });
+        function syncChips() {
+          chipsEl.querySelectorAll(".chip").forEach(function (ch) {
+            ch.setAttribute("aria-pressed", ch.dataset.camId === currentId ? "true" : "false");
+          });
+          document.querySelectorAll(".cam").forEach(function (card) {
+            card.classList.toggle("active", card.dataset.camId === currentId);
+          });
+        }
+        function refreshMain() {
+          var cam = byId[currentId];
+          var probe = new Image();
+          probe.onload = function () {
+            mainImg.src = probe.src;
+            mainOff.classList.remove("show");
+            document.getElementById("mainUpdated").textContent = "更新於 " + fmtTime(new Date());
+            if (lbCamId === currentId && lightbox.classList.contains("open")) refreshLb();
+          };
+          probe.onerror = function () { mainOff.classList.add("show"); };
+          probe.src = bust(cam.url);
+        }
+        function setMain(id, scroll) {
+          currentId = id;
+          var cam = byId[id];
+          document.getElementById("mainName").textContent = cam.name;
+          document.getElementById("mainSrc").textContent = "來源：" + cam.source;
+          document.getElementById("mainTag").textContent = cam.group;
+          mainImg.alt = cam.name + " 即時影像";
+          syncChips();
+          refreshMain();
+          if (scroll) document.querySelector(".viewer").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        function armMainTimer() {
+          if (mainTimer) clearInterval(mainTimer);
+          mainTimer = setInterval(function () { if (!paused) refreshMain(); }, 5000);
+        }
+        document.getElementById("btnRefresh").addEventListener("click", refreshMain);
+        var btnPause = document.getElementById("btnPause");
+        btnPause.addEventListener("click", function () {
+          paused = !paused;
+          btnPause.textContent = paused ? "繼續自動更新" : "暫停自動更新";
+          if (!paused) refreshMain();
+        });
+
+        /* ---------- wall ---------- */
+        var wall = document.getElementById("wall");
+        var wallImgs = [];
+        GROUPS.forEach(function (g) {
+          var h = document.createElement("h3");
+          h.className = "group-title"; h.textContent = g;
+          wall.appendChild(h);
+          var grid = document.createElement("div");
+          grid.className = "grid";
+          CAMS.filter(function (c) { return c.group === g; }).forEach(function (cam) {
+            var card = document.createElement("button");
+            card.type = "button"; card.className = "cam"; card.dataset.camId = cam.id;
+            card.setAttribute("aria-label", "在主畫面觀看：" + cam.name);
+            var frame = document.createElement("div"); frame.className = "frame";
+            var img = document.createElement("img");
+            img.alt = cam.name + " 即時影像"; img.loading = "lazy";
+            var off = document.createElement("div"); off.className = "off"; off.textContent = "此鏡頭暫時離線";
+            frame.appendChild(img); frame.appendChild(off);
+            var body = document.createElement("div"); body.className = "body";
+            var nm = document.createElement("span"); nm.className = "name"; nm.textContent = cam.name;
+            var src = document.createElement("span"); src.className = "src"; src.textContent = cam.source;
+            var pr = document.createElement("span"); pr.className = "promote"; pr.textContent = "放到主畫面觀看 →";
+            body.appendChild(nm); body.appendChild(src); body.appendChild(pr);
+            card.appendChild(frame); card.appendChild(body);
+            card.addEventListener("click", function () { setMain(cam.id, true); });
+            grid.appendChild(card);
+            wallImgs.push({ cam: cam, img: img, off: off });
+          });
+          wall.appendChild(grid);
+        });
+        function refreshWall() {
+          wallImgs.forEach(function (w) {
+            var probe = new Image();
+            probe.onload = function () { w.img.src = probe.src; w.off.classList.remove("show"); };
+            probe.onerror = function () { w.off.classList.add("show"); };
+            probe.src = bust(w.cam.url);
+          });
+        }
+        var wallTimer = null;
+        function armWallTimer() {
+          if (wallTimer) clearInterval(wallTimer);
+          var sec = parseInt(document.getElementById("wallInterval").value, 10);
+          if (sec > 0) wallTimer = setInterval(refreshWall, sec * 1000);
+        }
+        document.getElementById("wallInterval").addEventListener("change", armWallTimer);
+        document.getElementById("btnWallRefresh").addEventListener("click", refreshWall);
+
+        /* ---------- lightbox ---------- */
+        var lightbox = document.getElementById("lightbox");
+        var lbImg = document.getElementById("lbImg");
+        var lbCamId = null, lbTimer = null;
+        function refreshLb() {
+          if (!lbCamId) return;
+          var probe = new Image();
+          probe.onload = function () {
+            lbImg.src = probe.src;
+            document.getElementById("lbUpdated").textContent = "更新於 " + fmtTime(new Date()) + " · 每 5 秒自動更新";
+          };
+          probe.src = bust(byId[lbCamId].url);
+        }
+        function openLb(id) {
+          lbCamId = id;
+          document.getElementById("lbName").textContent = byId[id].name;
+          lightbox.classList.add("open");
+          refreshLb();
+          if (lbTimer) clearInterval(lbTimer);
+          lbTimer = setInterval(refreshLb, 5000);
+        }
+        function closeLb() {
+          lightbox.classList.remove("open");
+          if (lbTimer) clearInterval(lbTimer);
+          lbCamId = null;
+        }
+        document.getElementById("btnZoom").addEventListener("click", function () { openLb(currentId); });
+        mainImg.addEventListener("click", function () { openLb(currentId); });
+        document.getElementById("lbClose").addEventListener("click", closeLb);
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeLb(); });
+
+        setMain(currentId, false);
+        armMainTimer();
+        refreshWall();
+        armWallTimer();
+      }
+    </script>
+  </body>
+</html>
