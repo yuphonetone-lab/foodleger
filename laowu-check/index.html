@@ -133,6 +133,8 @@ section{padding:52px 0}
 .btn-sm{padding:10px 18px;font-size:14.5px;min-height:44px}
 .copy-ok{font-size:13.5px;color:var(--ok);font-weight:700;display:none;align-self:center}
 .copy-ok.show{display:inline}
+.send-tip{display:none;font-size:13.5px;color:var(--ok);font-weight:700;margin:10px 0 0}
+.send-tip.show{display:block}
 .result-note{font-size:13.5px;color:var(--greige);margin-top:16px}
 .submit-cta{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:16px;border:1px solid var(--line-dark);border-radius:8px;background:var(--charcoal);padding:20px 22px}
 .submit-cta .note{font-size:14px;color:#d8d2c4;max-width:560px;margin:0}
@@ -349,14 +351,15 @@ section{padding:40px 0}
 </div>
 <div class="panel">
 <h3>丈量預約草稿</h3>
-<p class="sub">複製後貼到 LINE 或 Email 送出即可。丈量日期與時段由設計師確認後回覆，本草稿不代表已預約成功。</p>
+<p class="sub">不用自己複製貼上：點「傳到公司 LINE」會自動複製資料並開啟對話，貼上送出即可；或點「寄到公司 Email」，收件人、主旨與內文都會自動帶入。丈量日期與時段由設計師確認後回覆，本草稿不代表已預約成功。</p>
 <textarea class="draft" id="draft" readonly></textarea>
 <div class="draft-actions">
-<button type="button" class="btn btn-dark btn-sm" id="copyBtn">複製草稿</button>
-<a class="btn btn-gold btn-sm" href="https://line.me/ti/p/@yuphone.tone" target="_blank" rel="noopener">開啟 LINE</a>
-<a class="btn btn-line btn-sm" id="mailBtn" href="#">以 Email 送出</a>
+<button type="button" class="btn btn-gold btn-sm" id="lineBtn">傳到公司 LINE</button>
+<a class="btn btn-dark btn-sm" id="mailBtn" href="#">寄到公司 Email</a>
+<button type="button" class="btn btn-line btn-sm" id="copyBtn">複製草稿</button>
 <span class="copy-ok" id="copyOk">已複製</span>
 </div>
+<p class="send-tip" id="lineTip">已複製資料，進入 LINE 後貼上送出即可。</p>
 </div>
 </div>
 <p class="result-note">下一步：送出草稿後，設計師會先確認案件條件與可丈量時間，再回覆確認。健檢費 NT$6,000 於丈量前確認付款方式；簽訂設計合約後，全額折抵設計費。</p>
@@ -581,11 +584,52 @@ lines.push('');
 lines.push('我想預約現場丈量健檢，請設計師確認可安排的日期與時段後回覆我，謝謝。');
 var draft = lines.join('\n');
 document.getElementById('draft').value = draft;
-document.getElementById('mailBtn').href = 'mailto:yuphone.tone@gmail.com?subject=' + encodeURIComponent('老屋健檢丈量預約申請｜' + name) + '&body=' + encodeURIComponent(draft);
+currentName = name;
+currentPlace = city + district;
+document.getElementById('mailBtn').href = buildMailto();
+document.getElementById('lineTip').classList.remove('show');
 
 var result = document.getElementById('result');
 result.classList.add('show');
 result.scrollIntoView({behavior:'smooth', block:'start'});
+});
+
+/* ---- direct send: LINE / Email carry the latest draft ---- */
+var currentName = '';
+var currentPlace = '';
+function buildMailto(){
+var text = document.getElementById('draft').value;
+var subject = '老屋健檢丈量預約｜' + currentName + '｜' + currentPlace;
+return 'mailto:yuphone.tone@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text);
+}
+var mailBtn = document.getElementById('mailBtn');
+mailBtn.addEventListener('click', function(){
+mailBtn.href = buildMailto();
+});
+
+var lineTip = document.getElementById('lineTip');
+document.getElementById('lineBtn').addEventListener('click', function(){
+var ta = document.getElementById('draft');
+var text = ta.value;
+function openChat(){
+lineTip.classList.add('show');
+window.open('https://line.me/ti/p/@yuphone.tone', '_blank', 'noopener');
+}
+function openShare(){
+window.open('https://line.me/R/share?text=' + encodeURIComponent(text), '_blank', 'noopener');
+}
+function fallbackCopy(){
+try {
+ta.removeAttribute('readonly');
+ta.select();
+var ok = document.execCommand('copy');
+ta.setAttribute('readonly', '');
+if(ok){ openChat(); } else { openShare(); }
+} catch(e){ openShare(); }
+}
+if(navigator.clipboard && navigator.clipboard.writeText){
+navigator.clipboard.writeText(text).then(openChat, fallbackCopy);
+} else { fallbackCopy(); }
 });
 
 /* copy draft */
